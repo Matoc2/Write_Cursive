@@ -1,0 +1,9 @@
+.env
+.env.*
+.openai/
+.vscode/
+node_modules/
+*.log
+*.zip
+Thumbs.db
+.DS_Store

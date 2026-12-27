@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Write Cursive｜英語の筆記体練習</title>
+    <link rel="stylesheet" href="./style.css">
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 36 38">
+          <path d="M3 32 7 14 21 6 30 15 22 29Z" fill="currentColor"/>
+          <path d="M23 4 26 1 35 10 32 13Z" fill="currentColor"/>
+          <path d="M3 33 16 20" stroke="white"/>
+          <circle cx="16" cy="20" r="2.6" fill="white" stroke="none"/>
+          <path d="M2 36Q13 31 21 34T34 32"/>
+        </svg>Write Cursive<small>英語の筆記体練習</small>
+      </div>
+      <button id="openHelp" data-icon="help">使い方</button>
+    </header>
+    <main>
+      <form id="wordForm">
+        <label for="word">練習する単語</label>
+        <input id="word" value="Hello" placeholder="半角英字で入力" spellcheck="false" autocomplete="off" autocapitalize="off" pattern="[A-Za-z]+" aria-describedby="err">
+        <div class="samples">例<div id="examples" class="samples">
+        </div>
+      </div>
+    </form>
+    <div id="err" role="alert">
+    </div>
+    <section>
+      <div class="row top">
+        <div class="title" data-icon="pen">お手本</div>
+        <div class="count" id="count">
+        </div>
+      </div>
+      <div class="stage">
+        <div class="sheet">
+          <svg id="demo">
+          </svg>
+        </div>
+      </div>
+      <div class="row controls">
+        <button class="primary" id="play">
+        </button>
+        <button id="reset" title="最初に戻す" aria-label="最初に戻す" data-icon="reset">
+        </button>
+        <input type="range" id="seek" min="0" max="10000" value="10000" aria-label="書き順の再生位置">
+        <select id="speed" aria-label="再生速度">
+          <option value=".25">0.25倍</option>
+          <option value=".5">0.5倍</option>
+          <option value="1" selected>1倍速</option>
+          <option value="1.5">1.5倍</option>
+          <option value="2">2倍速</option>
+        </select>
+        <div class="tools">
+          <button id="loop" aria-pressed="false" title="繰り返し再生" aria-label="繰り返し再生" data-icon="loop">
+          </button>
+        </div>
+      </div>
+    </section>
+    <section>
+      <div class="row top">
+        <div class="title" data-icon="edit">練習帳</div>
+        <div class="tools">
+          <label class="toggle">
+            <input id="trace" type="checkbox" checked>なぞり書き</label>
+            <span class="divider">
+          </span>
+          <button id="undo" data-icon="undo" aria-label="元に戻す" title="元に戻す">
+            <span>元に戻す</span>
+          </button>
+          <button id="clear" data-icon="erase" aria-label="全て消す" title="全て消す">
+            <span>全て消す</span>
+          </button>
+        </div>
+      </div>
+      <div class="stage">
+        <div class="sheet">
+          <svg id="practice">
+          </svg>
+          <svg id="pad" aria-label="手書き練習欄">
+          </svg>
+        </div>
+      </div>
+    </section>
+  </main>
+  <dialog id="help">
+    <h2>使い方</h2>
+    <p>半角の A〜Z・a〜z で単語を1つ入力します。1文字でも練習できます。単語を変えると練習帳がリセットされます。</p>
+    <p>「再生」でペン先を追いましょう。バーを動かすと好きな位置から確認できます。右端のボタンで繰り返し再生できます。</p>
+    <p>練習帳にペン・指・マウスで書きます。「なぞり書き」をオフにすると、補助線だけで練習できます。長い単語は横にスクロールできます。</p>
+    <button class="primary" id="closeHelp">閉じる</button>
+  </dialog>
+  <script src="./alphabet.js">
+</script>
+<script src="./app.js">
+</script>
+</body>
+</html>
