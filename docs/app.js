@@ -1,204 +1,455 @@
-const $=id=>document.getElementById(id)
-const icons={
-help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M9 9a3 3 0 1 1 4 3q-1 .5-1 2 M12 17v.1',
-pen:'M3 21L6 9 15 4 20 9 15 18Z M3 21L11 13 M17 2L22 7 M12 12h.1',
-edit:'M4 20l1-5L17 3q1-1 2 0l2 2q1 1 0 2L9 19z M15 5l4 4 M13 21h8',
-reset:'M3 4v6h6 M3 10a9 9 0 1 1 1 7',
-loop:'M16 2l4 4-4 4 M20 6H8Q3 6 3 12 M8 22l-4-4 4-4 M4 18h12q5 0 5-6',
-undo:'M9 5l-6 6 6 6 M3 11h11q7 0 7 8',
-erase:'M10 20H7L2 15 15 2l7 7-11 11H21 M8 9l8 8',
-play:'M6 4L20 12 6 20Z',pause:'M6 4h4v16H6z M15 4h4v16h-4z'}
-const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[k]+'" fill="'+(['play','pause'].includes(k)?'currentColor':'none')+'"/></svg>'
-document.querySelectorAll('[data-icon]').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.icon)))
-const word=$('word'),demo=$('demo'),practice=$('practice'),play=$('play'),seek=$('seek')
-const pad=$('pad')
-$('wordForm').onsubmit=e=>e.preventDefault()
-$('openHelp').onclick=()=>$('help').showModal()
-$('closeHelp').onclick=()=>$('help').close()
-const pen=`<g id="nib" pointer-events="none"><g transform="rotate(38)"><defs>
-<linearGradient id="barrel"><stop stop-color="#36111b"/><stop offset=".32" stop-color="#94384b"/><stop offset=".48" stop-color="#bf6471"/><stop offset=".6" stop-color="#812235"/><stop offset="1" stop-color="#34121b"/></linearGradient>
-<linearGradient id="gold"><stop stop-color="#af7430"/><stop offset=".48" stop-color="#ffe5a2"/><stop offset="1" stop-color="#a46726"/></linearGradient></defs>
-<path fill="url(#gold)" stroke="#865425" stroke-width=".6" d="M0 0L-7-15 -5-23H5L7-15Z"/><path stroke="#47241a" d="M0 0V-12"/><circle cy="-12" r="1.5" fill="#4e3425"/>
-<rect x="-7" y="-84" width="14" height="62" rx="5" fill="url(#barrel)"/><rect x="-8" y="-80" width="16" height="44" rx="3" fill="url(#barrel)"/>
-<path stroke="url(#gold)" stroke-width="3" d="M-8-37H8 M-7-23H7 M-8-76H8"/><rect x="2" y="-77" width="2.6" height="26" rx="1" fill="url(#gold)"/></g></g>`
-let current='',parts=[],total,position=1,running=false,last=0,scale,origin,topY,active=null
+// 1. HTML の部品を取得する。スクリプトは index.html の末尾で読み込む。
+const wordInput = document.getElementById('word');
+const demo = document.getElementById('demo');
+const practice = document.getElementById('practice');
+const pad = document.getElementById('pad');
+const playButton = document.getElementById('play');
+const seekBar = document.getElementById('seek');
+const loopButton = document.getElementById('loop');
+const traceCheckbox = document.getElementById('trace');
+const undoButton = document.getElementById('undo');
+const clearButton = document.getElementById('clear');
+const examples = document.getElementById('examples');
+const helpDialog = document.getElementById('help');
+const demoStage = demo.parentElement.parentElement;
 
-function stop(){
-  running=false
-  play.innerHTML=icon('play')+'再生'
-}
-// 単語を各画の開始位置・長さ・ペン移動距離に分解する。
+// 2. 関数の間で共有する状態。位置は 0 が先頭、1 が書き終わり。
+let currentWord = '';
+let parts = [];
+let totalDistance = 0;
+let position = 1;
+let running = false;
+let lastTime = 0;
+let frameId;
+let scale = 1;
+let originX = 0;
+let originY = 0;
+let activeStroke = null;
 
-function strokeOrder(word){
-  const ordered=[],marks=[]
-  let x=0,index=0
-  for(const c of word){
-    if(/[A-Z]/.test(c) && marks.length) ordered.push(...marks.splice(0))
-    const [advance,...paths]=letters[c]
-    index++
-    paths.forEach((d,j)=>{
-      const queue=j && 'itj'.includes(c) ? marks : ordered
-      queue.push({c,d,j,x,index,advance})
-    })
-    x+=advance
-  }
-  return ordered.concat(marks)
-}
+// 3. 文字の配置と書き順を分ける。to は t の主線、o、t の横棒の順。
+function strokeOrder(word) {
+  const ordered = [];
+  const marks = [];
+  let x = 0;
+  let index = 0;
 
-function render(){
-  const width=demo.parentElement.parentElement.clientWidth,h=demo.clientHeight
-  const size=Array.from(current,c=>letters[c][0]).reduce((a,b)=>a+b,0)
-  scale=Math.min(h/129,Math.max(1,(width-105)/(size+35)))
-  const w=Math.max(width,Math.ceil((size+35)*scale+105))
-  origin=(w-size*scale)/2-12*scale
-  topY=(h-124*scale)/2
-  let lines=''
-  for(let y of [8,44,80,116]){
-    const yy=topY+y*scale
-    lines+='<path stroke="'+(y===80?'#90a7ba':'#c6d4df')+'" stroke-width="'+(y===80?1.4:1)+'" stroke-dasharray="'+(y===44?'7 6':'none')+'" d="M0 '+yy+'H'+w+'"/>'
-  }
-  lines+='<path stroke="#e9bdbb" d="M'+(width<600?22:49)+' 0v'+h+'"/>'
-  for(const s of [demo,practice]){
-    s.parentElement.style.width=w+'px'
-    s.innerHTML=lines
-  }
-  const transform='translate('+origin+' '+topY+') scale('+scale+') matrix(1 0 -.31 1 24.8 0)'
-  pad.setAttribute('viewBox',[-origin/scale,-topY/scale,w/scale,h/scale].join(' '))
-  const group=document.createElementNS(demo.namespaceURI,'g')
-  group.setAttribute('transform',transform)
-  group.style.cssText='fill:none;stroke:#272c41;stroke-width:2.65;stroke-linecap:round;stroke-linejoin:round'
-  demo.append(group)
-  parts=[];total=0
-  let entry=80
-  for(let {c,d,j,x,index,advance} of strokeOrder(current)){
-      const path=document.createElementNS(demo.namespaceURI,'path')
-      if(!j && c===c.toLowerCase())d=d.replace(/^M0 80/,'M0 '+entry)
-      path.setAttribute('d',d)
-      path.setAttribute('transform','translate('+x+' 0)')
-      group.append(path)
-      const len=path.getTotalLength()
-      if(!j){
-        const end=path.getPointAtLength(len)
-        entry=Math.abs(end.x-advance)<0.1 ? end.y : 80
+  for (const character of word) {
+    if (/[A-Z]/.test(character)) {
+      // 大文字の直前で、それまで保留していた点や横棒を描く。
+      for (const mark of marks) {
+        ordered.push(mark);
       }
-      if(j)path.style.strokeWidth=len<3?4:2.5
-      const prev=parts.at(-1)
-      const start=path.getPointAtLength(0)
-      const gap=prev?Math.hypot(prev.end.x+prev.x-start.x-x,prev.end.y-start.y):0
-      const lift=gap>0.2?Math.min(42,gap*.55):0
-      parts.push({path,index,x,len,from:total,lift,end:path.getPointAtLength(len)})
-      total+=len+lift
-  }
-  const ghost=group.cloneNode(true)
-  ghost.style.stroke='#d5d9df'
-  ghost.style.display=$('trace').checked?'':'none'
-  practice.append(ghost)
-  const guide=ghost.cloneNode(true)
-  guide.style.display=''
-  guide.style.stroke='#efede8'
-  demo.insertBefore(guide,group)
-  demo.insertAdjacentHTML('beforeend',pen)
-  paint()
-}
-// 同じ距離からインクの表示範囲とペン先の座標を求める。
+      marks.length = 0;
+    }
 
-function paint(){
-  let t=position*total,selected=false
-  for(const [i,p] of parts.entries()){
-    const local=t-p.from
-    const distance=Math.max(0,Math.min(p.len,local-p.lift))
-    p.path.style.visibility=distance?'visible':'hidden'
-    p.path.style.strokeDasharray=distance>=p.len?'none':distance+' '+(p.len+1)
-    if(!selected && (local<=p.len+p.lift || i===parts.length-1)){
-      selected=true
-      const pt=p.path.getPointAtLength(distance)
-      let x=pt.x+p.x,y=pt.y
-      if(local<p.lift && i){
-        const prev=parts[i-1],a=local/p.lift
-        x=a*x+(1-a)*(prev.x+prev.end.x)
-        y=a*y+(1-a)*prev.end.y-8*Math.sin(Math.PI*a)
+    const letter = letters[character];
+    const advance = letter[0];
+    const paths = letter.slice(1);
+    index += 1;
+
+    for (let j = 0; j < paths.length; j += 1) {
+      const stroke = {
+        c: character,
+        d: paths[j],
+        j: j,
+        x: x,
+        index: index,
+        advance: advance
+      };
+
+      const isExtraStroke = j > 0;
+      const writeLater = 'ijtx'.includes(character);
+      if (isExtraStroke && writeLater) {
+        marks.push(stroke);
+      } else {
+        ordered.push(stroke);
       }
-      const px=origin+scale*(x+.31*(80-y)),py=topY+scale*y
-      const stage=demo.parentElement.parentElement
-      const penSize=1.28
-      $('nib').setAttribute('transform','translate('+px+' '+py+') scale('+penSize+')')
-      if(px>stage.scrollLeft+stage.clientWidth-85||px<stage.scrollLeft+45)stage.scrollLeft=px-stage.clientWidth*.45
-      $('count').textContent=current[p.index-1]+'　'+p.index+' / '+current.length
+    }
+    x += advance;
+  }
+  return ordered.concat(marks);
+}
+
+// 4. 罫線と文字の表示位置を準備する。
+function createGuidelines(width, height, stageWidth) {
+  let lines = '';
+  for (const y of [8, 44, 80, 116]) {
+    const screenY = originY + y * scale;
+    let color = '#c6d4df';
+    let thickness = 1;
+    let dash = 'none';
+    if (y === 80) {
+      color = '#90a7ba';
+      thickness = 1.4;
+    }
+    if (y === 44) {
+      dash = '7 6';
+    }
+    lines += `<path stroke="${color}" stroke-width="${thickness}"`;
+    lines += ` stroke-dasharray="${dash}" d="M0 ${screenY}H${width}"/>`;
+  }
+
+  let margin = 49;
+  if (stageWidth < 600) {
+    margin = 22;
+  }
+  lines += `<path stroke="#e9bdbb" d="M${margin} 0v${height}"/>`;
+  return lines;
+}
+
+function render() {
+  const width = demoStage.clientWidth;
+  const height = demo.clientHeight;
+  let wordWidth = 0;
+  for (const character of currentWord) {
+    wordWidth += letters[character][0];
+  }
+
+  const horizontalScale = (width - 105) / (wordWidth + 35);
+  scale = Math.min(height / 129, Math.max(1, horizontalScale));
+  const sheetWidth = Math.max(width, Math.ceil((wordWidth + 35) * scale + 105));
+  originX = (sheetWidth - wordWidth * scale) / 2 - 12 * scale;
+  originY = (height - 124 * scale) / 2;
+  const lines = createGuidelines(sheetWidth, height, width);
+  for (const sheet of [demo, practice]) {
+    sheet.parentElement.style.width = sheetWidth + 'px';
+    sheet.innerHTML = lines;
+  }
+
+  // 基線 y=80 を固定し、上ほど右に傾ける。24.8 は 0.31 × 80。
+  const transform = `translate(${originX} ${originY}) scale(${scale}) matrix(1 0 -.31 1 24.8 0)`;
+  const viewBox = [-originX / scale, -originY / scale, sheetWidth / scale, height / scale];
+  pad.setAttribute('viewBox', viewBox.join(' '));
+  const group = document.createElementNS(demo.namespaceURI, 'g');
+  group.setAttribute('transform', transform);
+  group.classList.add('model-strokes');
+  demo.append(group);
+  prepareStrokes(group);
+  addGuides(group);
+  demo.insertAdjacentHTML('beforeend', pen);
+  paint();
+}
+
+// 5. 各画の始点・終点を調べ、移動を含む再生距離を計算する。
+function prepareStrokes(group) {
+  parts = [];
+  totalDistance = 0;
+  let entryY = 80;
+  for (const stroke of strokeOrder(currentWord)) {
+    const path = document.createElementNS(demo.namespaceURI, 'path');
+    const main = stroke.j === 0;
+    let commands = stroke.d;
+    if (main && stroke.c === stroke.c.toLowerCase()) {
+      commands = commands.replace(/^M0 80/, 'M0 ' + entryY);
+    }
+    path.setAttribute('d', commands);
+    path.setAttribute('transform', `translate(${stroke.x} 0)`);
+    group.append(path);
+    const length = path.getTotalLength();
+    const start = path.getPointAtLength(0);
+    const end = path.getPointAtLength(length);
+
+    // 追加の画は次の文字の開始位置に影響させない。
+    if (main) {
+      entryY = 80;
+      if (Math.abs(end.x - stroke.advance) < 0.1) {
+        entryY = end.y;
+      }
+    } else if (length < 3) {
+      path.style.strokeWidth = 4;
+    } else {
+      path.style.strokeWidth = 2.5;
+    }
+
+    let lift = 0;
+    if (parts.length > 0) {
+      const previous = parts[parts.length - 1];
+      const dx = previous.end.x + previous.x - start.x - stroke.x;
+      const dy = previous.end.y - start.y;
+      const gap = Math.hypot(dx, dy);
+      if (gap > 0.2) {
+        lift = Math.min(42, gap * 0.55);
+      }
+    }
+    parts.push({
+      path: path,
+      index: stroke.index,
+      x: stroke.x,
+      length: length,
+      from: totalDistance,
+      lift: lift,
+      end: end
+    });
+    totalDistance += length + lift;
+  }
+}
+
+function addGuides(group) {
+  const ghost = group.cloneNode(true);
+  ghost.style.stroke = '#d5d9df';
+  practice.append(ghost);
+  updateGuideVisibility();
+  const guide = ghost.cloneNode(true);
+  guide.style.display = '';
+  guide.style.stroke = '#efede8';
+  demo.insertBefore(guide, group);
+}
+
+// 6. 同じ距離を使ってインクの長さとペン先の位置をそろえる。
+function paint() {
+  const progress = position * totalDistance;
+  let penPlaced = false;
+  for (let i = 0; i < parts.length; i += 1) {
+    const part = parts[i];
+    const local = progress - part.from;
+    const distance = Math.max(0, Math.min(part.length, local - part.lift));
+    if (distance === 0) {
+      part.path.style.visibility = 'hidden';
+    } else {
+      part.path.style.visibility = 'visible';
+    }
+    if (distance >= part.length) {
+      part.path.style.strokeDasharray = 'none';
+    } else {
+      part.path.style.strokeDasharray = distance + ' ' + (part.length + 1);
+    }
+
+    const inRange = local <= part.length + part.lift;
+    const isLast = i === parts.length - 1;
+    if (!penPlaced && (inRange || isLast)) {
+      movePen(i, local, distance);
+      penPlaced = true;
     }
   }
-  seek.value=Math.round(position*10000)
+  seekBar.value = Math.round(position * 10000);
 }
 
-function frame(now){
-  if(!running)return
-  position=Math.min(1,position+Math.min(now-last,70)*.135*Number($('speed').value)/total)
-  last=now;paint()
-  if(position===1){
-    if($('loop').ariaPressed==='true')position=0
-    else return stop()
+function movePen(i, local, distance) {
+  const part = parts[i];
+  const point = part.path.getPointAtLength(distance);
+  let x = point.x + part.x;
+  let y = point.y;
+  const nib = document.getElementById('nib');
+  nib.style.opacity = 1;
+  if (local < part.lift && i > 0) {
+    nib.style.opacity = 0.45;
+    const previous = parts[i - 1];
+    const ratio = local / part.lift;
+    x = ratio * x + (1 - ratio) * (previous.x + previous.end.x);
+    y = ratio * y + (1 - ratio) * previous.end.y;
+    y -= 8 * Math.sin(Math.PI * ratio);
   }
-  raf=requestAnimationFrame(frame)
-}
-let raf
 
-function pause(){cancelAnimationFrame(raf);stop()}
-play.onclick=()=>{
-  if(running)return pause()
-  if(position===1)position=0
-  running=true;last=performance.now()
-  play.innerHTML=icon('pause')+'一時停止'
-  raf=requestAnimationFrame(frame)
-}
-$('reset').onclick=()=>{pause();position=0;paint()}
-seek.oninput=()=>{pause();position=seek.value/10000;paint()}
-$('loop').onclick=e=>{const b=e.currentTarget;b.ariaPressed=String(b.ariaPressed!=='true')}
-$('trace').onchange=()=>practice.lastElementChild.style.display=$('trace').checked?'':'none'
-
-function buttons(){$('clear').disabled=$('undo').disabled=!pad.childElementCount}
-$('clear').onclick=()=>{active=null;pad.replaceChildren();buttons()}
-$('undo').onclick=()=>{active=null;pad.lastElementChild?.remove();buttons()}
-// 画面上のポインター位置を練習帳のSVG座標に変換する。
-
-function point(e){
-  const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(pad.getScreenCTM().inverse())
-  return p.x.toFixed(2)+' '+p.y.toFixed(2)
-}
-pad.onpointerdown=e=>{
-  if(active||e.button!==0)return
-  pad.setPointerCapture(e.pointerId)
-  const path=document.createElementNS(demo.namespaceURI,'path')
-  path.style.cssText='fill:none;stroke:#264d86;stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round'
-  path.setAttribute('d','M'+point(e)+'l.01 0')
-  pad.append(path);active={path,id:e.pointerId};buttons()
-}
-pad.onpointermove=e=>{
-  if(active?.id!==e.pointerId)return
-  const path=active.path
-  path.setAttribute('d',path.getAttribute('d')+'L'+point(e))
-}
-pad.onlostpointercapture=e=>{if(active?.id===e.pointerId)active=null}
-
-function isWord(value){
-  return /^[A-Za-z]+$/.test(value)
+  const penX = originX + scale * (x + 0.31 * (80 - y));
+  const penY = originY + scale * y;
+  nib.setAttribute('transform', `translate(${penX} ${penY}) scale(1.28)`);
+  const rightLimit = demoStage.scrollLeft + demoStage.clientWidth - 85;
+  const leftLimit = demoStage.scrollLeft + 45;
+  if (penX > rightLimit || penX < leftLimit) {
+    demoStage.scrollLeft = penX - demoStage.clientWidth * 0.45;
+  }
+  const character = currentWord[part.index - 1];
+  document.getElementById('count').textContent = `${character}　${part.index} / ${currentWord.length}`;
 }
 
+// 7. 再生時間とボタンの表示を管理する。
+function stop() {
+  running = false;
+  playButton.innerHTML = icon('play') + '再生';
+}
 
-function change(){
-  const valid=isWord(word.value)
-  $('err').textContent=valid?'':'半角英字（A〜Z、a〜z）の単語を1つ入力してください。'
-  word.setAttribute('aria-invalid',!valid)
-  if(!valid||current===word.value)return
-  pause();current=word.value;position=1
-  $('clear').onclick()
-  for(const b of $('examples').children)b.classList.toggle('active',b.textContent===current)
-  render()
-  document.querySelectorAll('.stage').forEach(s=>s.scrollLeft=0)
+function pause() {
+  cancelAnimationFrame(frameId);
+  stop();
 }
-for(const sample of ['Hello','Apple','Dream','Love']){
-  const b=document.createElement('button')
-  b.type='button';b.textContent=sample;b.onclick=()=>{word.value=sample;change()}
-  $('examples').append(b)
+
+function frame(now) {
+  if (!running) {
+    return;
+  }
+  // タブを切り替えてから戻ったときに、一気に先へ進むのを防ぐ。
+  const elapsed = Math.min(now - lastTime, 70);
+  const speed = Number(document.getElementById('speed').value);
+  const step = elapsed * 0.135 * speed;
+  position = Math.min(1, position + step / totalDistance);
+  lastTime = now;
+  paint();
+
+  if (position === 1) {
+    if (loopButton.ariaPressed === 'true') {
+      position = 0;
+    } else {
+      stop();
+      return;
+    }
+  }
+  frameId = requestAnimationFrame(frame);
 }
-word.oninput=change
-window.onresize=render
-change()
+
+function togglePlayback() {
+  if (running) {
+    pause();
+    return;
+  }
+  if (position === 1) {
+    position = 0;
+  }
+  running = true;
+  lastTime = performance.now();
+  playButton.innerHTML = icon('pause') + '一時停止';
+  frameId = requestAnimationFrame(frame);
+}
+
+function resetPlayback() {
+  pause();
+  position = 0;
+  paint();
+}
+
+function seekPlayback() {
+  pause();
+  position = Number(seekBar.value) / 10000;
+  paint();
+}
+
+function toggleLoop() {
+  const enabled = loopButton.ariaPressed === 'true';
+  loopButton.ariaPressed = String(!enabled);
+}
+
+function updateGuideVisibility() {
+  const guide = practice.lastElementChild;
+  if (traceCheckbox.checked) {
+    guide.style.display = '';
+  } else {
+    guide.style.display = 'none';
+  }
+}
+
+// 8. 練習欄ではペンを離すまでの1画を1つの SVG パスにする。
+function updateDrawingButtons() {
+  const empty = pad.childElementCount === 0;
+  clearButton.disabled = empty;
+  undoButton.disabled = empty;
+}
+
+function clearDrawing() {
+  activeStroke = null;
+  pad.replaceChildren();
+  updateDrawingButtons();
+}
+
+function undoDrawing() {
+  activeStroke = null;
+  if (pad.lastElementChild) {
+    pad.lastElementChild.remove();
+  }
+  updateDrawingButtons();
+}
+
+function point(event) {
+  const screenPoint = new DOMPoint(event.clientX, event.clientY);
+  const inverseMatrix = pad.getScreenCTM().inverse();
+  const localPoint = screenPoint.matrixTransform(inverseMatrix);
+  return localPoint.x.toFixed(2) + ' ' + localPoint.y.toFixed(2);
+}
+
+function startDrawing(event) {
+  if (activeStroke || event.button !== 0) {
+    return;
+  }
+  pad.setPointerCapture(event.pointerId);
+  const path = document.createElementNS(pad.namespaceURI, 'path');
+  path.classList.add('handwriting');
+  path.setAttribute('d', 'M' + point(event) + 'l.01 0');
+  pad.append(path);
+  activeStroke = { path: path, id: event.pointerId };
+  updateDrawingButtons();
+}
+
+function continueDrawing(event) {
+  if (!activeStroke || activeStroke.id !== event.pointerId) {
+    return;
+  }
+  const path = activeStroke.path;
+  const commands = path.getAttribute('d');
+  path.setAttribute('d', commands + 'L' + point(event));
+}
+
+function finishDrawing(event) {
+  if (activeStroke && activeStroke.id === event.pointerId) {
+    activeStroke = null;
+  }
+}
+
+// 9. 単語を確認し、有効な入力だけを画面に反映する。
+function isWord(value) {
+  return /^[A-Za-z]{1,30}$/.test(value);
+}
+
+function change() {
+  const value = wordInput.value;
+  const valid = isWord(value);
+  const error = document.getElementById('err');
+  wordInput.setAttribute('aria-invalid', String(!valid));
+  if (!valid) {
+    error.textContent = '半角英字（A〜Z、a〜z）で1〜30文字の単語を入力してください。';
+    return;
+  }
+  error.textContent = '';
+  if (currentWord === value) {
+    return;
+  }
+
+  pause();
+  currentWord = value;
+  position = 1;
+  clearDrawing();
+  for (const button of examples.children) {
+    button.classList.toggle('active', button.textContent === currentWord);
+  }
+  render();
+  for (const stage of document.querySelectorAll('.stage')) {
+    stage.scrollLeft = 0;
+  }
+}
+
+function addExamples() {
+  for (const sample of ['Hello', 'Apple', 'Dream', 'Love']) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = sample;
+    button.onclick = function selectExample() {
+      wordInput.value = sample;
+      change();
+    };
+    examples.append(button);
+  }
+}
+
+// 10. 操作と関数を結びつけ、最後に初期画面を表示する。
+document.getElementById('wordForm').onsubmit = function preventReload(event) {
+  event.preventDefault();
+};
+document.getElementById('openHelp').onclick = function openHelp() {
+  helpDialog.showModal();
+};
+document.getElementById('closeHelp').onclick = function closeHelp() {
+  helpDialog.close();
+};
+
+playButton.onclick = togglePlayback;
+document.getElementById('reset').onclick = resetPlayback;
+seekBar.oninput = seekPlayback;
+loopButton.onclick = toggleLoop;
+traceCheckbox.onchange = updateGuideVisibility;
+clearButton.onclick = clearDrawing;
+undoButton.onclick = undoDrawing;
+pad.onpointerdown = startDrawing;
+pad.onpointermove = continueDrawing;
+pad.onlostpointercapture = finishDrawing;
+wordInput.oninput = change;
+window.onresize = render;
+
+addExamples();
+change();

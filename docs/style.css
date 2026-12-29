@@ -230,6 +230,19 @@ select {
   background:#dedad1;
   margin:0 10px;
 }
+.model-strokes, .handwriting {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.model-strokes {
+  stroke: #272c41;
+  stroke-width: 2.65;
+}
+.handwriting {
+  stroke: #264d86;
+  stroke-width: 2.6;
+}
 dialog {
   border:none;
   border-radius:16px;

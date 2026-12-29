@@ -2,6 +2,7 @@
 <html lang="ja">
   <head>
     <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Write Cursive｜英語の筆記体練習</title>
     <link rel="stylesheet" href="./style.css">
@@ -15,14 +16,14 @@
           <path d="M3 33 16 20" stroke="white"/>
           <circle cx="16" cy="20" r="2.6" fill="white" stroke="none"/>
           <path d="M2 36Q13 31 21 34T34 32"/>
-        </svg>Write Cursive<small>英語の筆記体練習</small>
+        </svg>Write Cursive<small>英単語の筆記体練習</small>
       </div>
       <button id="openHelp" data-icon="help">使い方</button>
     </header>
     <main>
       <form id="wordForm">
         <label for="word">練習する単語</label>
-        <input id="word" value="Hello" placeholder="半角英字で入力" spellcheck="false" autocomplete="off" autocapitalize="off" pattern="[A-Za-z]+" aria-describedby="err">
+        <input id="word" value="Hello" placeholder="半角英字1〜30文字" spellcheck="false" autocomplete="off" autocapitalize="off" required maxlength="30" pattern="[A-Za-z]{1,30}" aria-describedby="err">
         <div class="samples">例<div id="examples" class="samples">
         </div>
       </div>
@@ -78,6 +79,7 @@
       </div>
       <div class="stage">
         <div class="sheet">
+          <!-- お手本と筆跡を重ねる。お手本を隠しても手書きの線は残る。 -->
           <svg id="practice">
           </svg>
           <svg id="pad" aria-label="手書き練習欄">
@@ -88,14 +90,17 @@
   </main>
   <dialog id="help">
     <h2>使い方</h2>
-    <p>半角の A〜Z・a〜z で単語を1つ入力します。1文字でも練習できます。単語を変えると練習帳がリセットされます。</p>
+    <p>半角英字（A〜Z、a〜z）で1〜30文字の単語を入力します。単語を変えると練習帳がリセットされます。</p>
     <p>「再生」でペン先を追いましょう。バーを動かすと好きな位置から確認できます。右端のボタンで繰り返し再生できます。</p>
     <p>練習帳にペン・指・マウスで書きます。「なぞり書き」をオフにすると、補助線だけで練習できます。長い単語は横にスクロールできます。</p>
+    <h3>プライバシー</h3>
+    <p>入力した単語や筆跡はブラウザ内で処理します。アプリはこれらを外部に送信せず、練習履歴も保存しません。</p>
+    <p>GitHub Pagesでこのサイトを開くと、GitHubがセキュリティのためにアクセス元のIPアドレスを記録します。</p>
     <button class="primary" id="closeHelp">閉じる</button>
   </dialog>
-  <script src="./alphabet.js">
-</script>
-<script src="./app.js">
-</script>
+  <script src="./alphabet.js"></script>
+  <script src="./icons.js"></script>
+  <script src="./pen.js"></script>
+  <script src="./app.js"></script>
 </body>
 </html>
